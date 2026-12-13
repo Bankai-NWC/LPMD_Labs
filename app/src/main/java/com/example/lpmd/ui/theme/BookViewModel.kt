@@ -9,26 +9,53 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.lpmd.BookTrackerApplication
 import com.example.lpmd.data.BookRepository
 import com.example.lpmd.model.Book
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class BookViewModel(
     private val repository: BookRepository
 ) : ViewModel() {
 
-    val uiState: StateFlow<BookListUiState> = repository
-        .observeBooks()
-        .map { books ->
-            BookListUiState(books = books)
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
-            initialValue = BookListUiState()
+    private data class RefreshUiState(
+        val isLoading: Boolean = false,
+        val errorMessage: String? = null
+    )
+
+    private val _refreshState = MutableStateFlow(RefreshUiState())
+
+    val uiState: StateFlow<BookListUiState> = combine(
+        repository.observeBooks(),
+        _refreshState
+    ) { books, refreshState ->
+        BookListUiState(
+            books = books,
+            isLoading = refreshState.isLoading,
+            errorMessage = refreshState.errorMessage
         )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+        initialValue = BookListUiState()
+    )
+
+    fun refreshBooks() {
+        viewModelScope.launch {
+            _refreshState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                val result = repository.refreshBooks()
+                if (!result.isSuccess) {
+                    _refreshState.update { it.copy(errorMessage = result.errorMessage) }
+                }
+            } finally {
+                _refreshState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
 
     fun addBook(
         title: String,

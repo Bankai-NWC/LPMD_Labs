@@ -1,6 +1,7 @@
 package com.example.lpmd.data
 
 import com.example.lpmd.data.local.BookEntity
+import com.example.lpmd.data.remote.dto.BookDto
 import com.example.lpmd.model.Book
 
 fun BookEntity.toBook(): Book = Book(
@@ -18,3 +19,17 @@ fun Book.toEntity(): BookEntity = BookEntity(
     description = description,
     isRead = isRead
 )
+
+fun BookDto.toBook(): Book {
+    val author = authors
+        .joinToString(separator = ", ") { it.name }
+        .ifBlank { "Unknown author" }
+
+    return Book(
+        id = id,
+        title = title,
+        author = author,
+        description = summaries.firstOrNull(),
+        isRead = false
+    )
+}
